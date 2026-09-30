@@ -15,7 +15,7 @@ import {
 } from "./composables/quickLinkPages";
 import type { QuickLinkDragSource } from "./composables/useQuickLinkDrag";
 import { resolveLocale, setLocale } from "./i18n";
-import ClockWidget from "./components/ClockWidget.vue";
+import WidgetLayer from "./components/WidgetLayer.vue";
 import SearchBar from "./components/SearchBar.vue";
 import QuickLinks from "./components/QuickLinks.vue";
 import SettingsPanel from "./components/SettingsPanel.vue";
@@ -192,6 +192,11 @@ function onQuickAddPage(name: string) {
   };
   saveSettings(settings.value);
 }
+
+function onUpdateWidgets(widgets: Settings["widgets"]) {
+  settings.value = { ...settings.value, widgets };
+  saveSettings(settings.value);
+}
 </script>
 
 <template>
@@ -204,10 +209,10 @@ function onQuickAddPage(name: string) {
     <main
       class="relative z-10 w-full h-full flex flex-col items-center justify-center gap-8 sm:gap-14 px-4 py-8"
     >
-      <ClockWidget
-        v-if="settings.showClock"
-        :show-seconds="settings.showSeconds"
+      <WidgetLayer
+        :widgets="settings.widgets"
         :locale="currentLocale"
+        @update:widgets="onUpdateWidgets"
       />
 
       <div class="flex flex-col items-center gap-5 sm:gap-7 w-full">

@@ -6,6 +6,8 @@ import type {
   QuickLinkPage,
 } from "./quickLinkItems";
 import { sanitizePage } from "./quickLinkPages";
+import { migrateLegacyClockSettings } from "../widgets/widgetActions";
+import type { WidgetInstance } from "../widgets/types";
 
 export type QuickLink = QuickLinkItem;
 export type { QuickLinkPage, QuickLinkItem, QuickLinkLink, QuickLinkFolder };
@@ -15,8 +17,7 @@ export type LanguageSetting = "auto" | "zh-CN" | "en-US";
 export interface Settings {
   language: LanguageSetting;
   searchEngine: "google" | "bing" | "baidu" | "duckduckgo";
-  showClock: boolean;
-  showSeconds: boolean;
+  widgets: WidgetInstance[];
   quickLinkPages: QuickLinkPage[];
   activePageIndex: number;
 }
@@ -36,8 +37,13 @@ const defaultPage: QuickLinkPage = {
 const defaults: Settings = {
   language: "auto",
   searchEngine: "google",
-  showClock: true,
-  showSeconds: true,
+  widgets: [
+    {
+      id: "clock-1",
+      type: "clock",
+      config: { showSeconds: true },
+    },
+  ],
   quickLinkPages: [defaultPage],
   activePageIndex: 0,
 };
@@ -76,6 +82,7 @@ export function loadSettings(): Settings {
 
     const parsed = JSON.parse(raw);
     const migrated = migrateLegacyQuickLinks(parsed);
+    const widgets = migrateLegacyClockSettings(migrated);
 
     const pages = Array.isArray(migrated.quickLinkPages)
       ? migrated.quickLinkPages.map((p: QuickLinkPage) => sanitizePage(p))
@@ -94,9 +101,7 @@ export function loadSettings(): Settings {
         typeof migrated.searchEngine === "string"
           ? (migrated.searchEngine as Settings["searchEngine"])
           : "google",
-      showClock: typeof migrated.showClock === "boolean" ? migrated.showClock : defaults.showClock,
-      showSeconds:
-        typeof migrated.showSeconds === "boolean" ? migrated.showSeconds : defaults.showSeconds,
+      widgets: widgets.length > 0 ? widgets : deepCloneSettings(defaults).widgets,
       quickLinkPages: pages.length > 0 ? pages : deepCloneSettings(defaults).quickLinkPages,
       activePageIndex,
     };

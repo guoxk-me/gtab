@@ -78,6 +78,32 @@ const messages = {
     theme: {
       selector: "主题切换",
     },
+    widgets: {
+      add: "添加组件",
+      configure: "配置",
+      remove: "删除组件",
+      emptyHint: "右键此处添加组件",
+      clock: "时钟",
+      workCountdown: "下班倒计时",
+    },
+    workCountdown: {
+      remaining: "距离下班",
+      beforeWork: "距离上班",
+      done: "已下班，辛苦了",
+      rest: "今天休息",
+      startTime: "上班时间",
+      endTime: "下班时间",
+      workDays: "工作日",
+      weekdays: {
+        mon: "一",
+        tue: "二",
+        wed: "三",
+        thu: "四",
+        fri: "五",
+        sat: "六",
+        sun: "日",
+      },
+    },
   },
   "en-US": {
     common: {
@@ -151,6 +177,32 @@ const messages = {
     },
     theme: {
       selector: "Theme selector",
+    },
+    widgets: {
+      add: "Add widget",
+      configure: "Configure",
+      remove: "Remove widget",
+      emptyHint: "Right-click here to add widgets",
+      clock: "Clock",
+      workCountdown: "Off-work countdown",
+    },
+    workCountdown: {
+      remaining: "Time until off work",
+      beforeWork: "Time until work starts",
+      done: "You are off work",
+      rest: "Day off today",
+      startTime: "Work starts",
+      endTime: "Work ends",
+      workDays: "Workdays",
+      weekdays: {
+        mon: "Mon",
+        tue: "Tue",
+        wed: "Wed",
+        thu: "Thu",
+        fri: "Fri",
+        sat: "Sat",
+        sun: "Sun",
+      },
     },
   },
 } as const;

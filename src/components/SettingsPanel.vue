@@ -507,38 +507,6 @@ const closeIconClass = "icon-[solar--close-circle-linear]";
           </div>
         </section>
 
-        <!-- Clock -->
-        <section class="flex flex-col gap-1">
-          <h3
-            class="text-xs font-semibold uppercase tracking-[0.1em] mb-2 transition-colors duration-500 text-white/40 dark:text-white/40 light:text-slate-500"
-          >
-            {{ t("settings.clock") }}
-          </h3>
-          <div
-            class="flex items-center justify-between py-2 text-[0.9rem] transition-colors duration-500 text-white/70 dark:text-white/70 light:text-slate-700"
-          >
-            <span>{{ t("settings.showClock") }}</span>
-            <label class="relative cursor-pointer">
-              <input v-model="local.showClock" type="checkbox" class="sr-only peer" />
-              <span
-                class="block w-10 h-[22px] rounded-full transition-colors duration-500 relative bg-white/15 peer-checked:bg-accent dark:bg-white/15 dark:peer-checked:bg-accent light:bg-[rgba(205,218,238,0.92)] light:peer-checked:bg-accent-light light:[box-shadow:inset_0_1px_1px_rgba(140,160,190,0.25)] after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-transform after:duration-200 after:shadow-[0_2px_8px_rgba(97,120,162,0.24)] peer-checked:after:translate-x-[18px]"
-              />
-            </label>
-          </div>
-          <div
-            v-if="local.showClock"
-            class="flex items-center justify-between py-2 text-[0.9rem] transition-colors duration-500 text-white/70 dark:text-white/70 light:text-slate-700"
-          >
-            <span>{{ t("settings.showSeconds") }}</span>
-            <label class="relative cursor-pointer">
-              <input v-model="local.showSeconds" type="checkbox" class="sr-only peer" />
-              <span
-                class="block w-10 h-[22px] rounded-full transition-colors duration-500 relative bg-white/15 peer-checked:bg-accent dark:bg-white/15 dark:peer-checked:bg-accent light:bg-[rgba(205,218,238,0.92)] light:peer-checked:bg-accent-light light:[box-shadow:inset_0_1px_1px_rgba(140,160,190,0.25)] after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-transform after:duration-200 after:shadow-[0_2px_8px_rgba(97,120,162,0.24)] peer-checked:after:translate-x-[18px]"
-              />
-            </label>
-          </div>
-        </section>
-
         <!-- Pages Management -->
         <section class="flex flex-col gap-3">
           <h3

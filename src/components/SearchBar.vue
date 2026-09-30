@@ -143,7 +143,7 @@ function selectEngine(key: keyof typeof engines) {
 </script>
 
 <template>
-  <div class="relative w-full max-w-[680px] px-4 sm:px-0">
+  <div data-search-bar class="relative w-full max-w-[680px] px-4 sm:px-0">
     <!-- Search box -->
     <div
       class="flex items-center rounded-full backdrop-blur-2xl overflow-hidden border transition-all duration-200 transition-colors duration-500 bg-white/[0.12] border-white/[0.14] dark:bg-white/[0.12] dark:border-white/[0.14] light:bg-[rgba(255,255,255,0.72)] light:border-[rgba(255,255,255,0.82)] light:[box-shadow:var(--light-shadow-float)] focus-within:border-white/30 focus-within:bg-white/[0.16] focus-within:shadow-[0_0_0_3px_rgba(120,160,255,0.12)] dark:focus-within:border-white/30 dark:focus-within:bg-white/[0.16] light:focus-within:border-[rgba(139,170,226,0.62)] light:focus-within:[box-shadow:var(--light-ring),0_22px_44px_rgba(117,144,187,0.22),inset_0_1px_0_rgba(255,255,255,0.82)]"
