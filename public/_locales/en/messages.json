@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "gtab",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "A quiet, fast, local-first browser new tab page.",
+    "description": "Extension description"
+  }
+}

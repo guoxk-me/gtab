@@ -1,321 +1,452 @@
 <script setup lang="ts">
-import { ref, computed, nextTick } from "vue";
-import { useI18n } from "vue-i18n";
-import { useSearchHistory } from "../composables/useSearchHistory";
-
-const props = defineProps<{
-  engine: "google" | "bing" | "baidu" | "duckduckgo";
-}>();
-
-const emit = defineEmits<{
-  changeEngine: [engine: "google" | "bing" | "baidu" | "duckduckgo"];
-}>();
-
-const query = ref("");
-const { t } = useI18n();
-const { history, addHistory, removeHistory, getMatches } = useSearchHistory();
-
-const engines = {
-  google: {
-    name: "Google",
-    url: "https://www.google.com/search?q=",
-    icon: "icon-[logos--google-icon]",
-    favicon: "",
-  },
-  bing: {
-    name: "Bing",
-    url: "https://www.bing.com/search?q=",
-    icon: "icon-[logos--bing]",
-    favicon: "",
-  },
-  baidu: {
-    name: "Baidu",
-    url: "https://www.baidu.com/s?wd=",
-    icon: "",
-    favicon: "https://www.baidu.com/favicon.ico",
-  },
-  duckduckgo: {
-    name: "DuckDuckGo",
-    url: "https://duckduckgo.com/?q=",
-    icon: "icon-[logos--duckduckgo]",
-    favicon: "",
-  },
+import { computed, defineAsyncComponent, ref, nextTick } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { Select, SelectContent, SelectItem, SelectTrigger } from '@ui-sdk/vue/select';
+import type { AutocompleteValueChangeDetails } from '@ui-sdk/core/autocomplete';
+import {
+  Autocomplete,
+  AutocompleteInput,
+  AutocompleteList,
+  AutocompleteItem,
+  AutocompleteContent,
+  AutocompleteItemText,
+} from '@ui-sdk/vue/autocomplete';
+import Google from '~icons/logos/google-icon';
+import Baidu from './icons/BaiduIcon.vue';
+import ChevronDown from '~icons/lucide/chevron-down';
+import Check from '~icons/lucide/check';
+import History from '~icons/lucide/history';
+import X from '~icons/lucide/x';
+import Glass from '~icons/lucide/search';
+import { engines, limits, type Engine } from '@/domain/model';
+import { matchEnginePrefix, rememberSearch, searchAddress } from '@/domain/search';
+import { useWorkspace } from '@/stores/workspace';
+import { useFeedback } from '@/stores/feedback';
+import { useCommand } from '@/composables/use-command';
+const store = useWorkspace(),
+  feedback = useFeedback(),
+  run = useCommand(),
+  { t } = useI18n();
+// AI modified: fetch the larger offline logos only when their engine or the picker is visible.
+const icons = {
+  google: Google,
+  baidu: Baidu,
+  bing: defineAsyncComponent(() => import('~icons/logos/bing')),
+  duckduckgo: defineAsyncComponent(() => import('~icons/logos/duckduckgo')),
 };
-
-const showEngineMenu = ref(false);
-
-// --- Search history dropdown ---
-const showHistory = ref(false);
-const activeIndex = ref(-1);
-const inputRef = ref<HTMLInputElement | null>(null);
-
-const suggestions = computed(() => getMatches(query.value));
-const shouldShowHistoryDropdown = computed(
-  () => showHistory.value && (suggestions.value.length > 0 || history.value.length > 0),
+const SearchDestinations = defineAsyncComponent(() => import('./SearchDestinations.vue'));
+const query = ref(''),
+  open = ref(false),
+  container = ref<HTMLElement>(),
+  engineOverride = ref<Engine>(),
+  busy = ref(false);
+const composing = ref(false);
+const requestedHistory = ref(false);
+const engine = computed(() => engineOverride.value ?? store.workspace.preferences.searchEngine);
+const suggestions = computed(() =>
+  store.workspace.history.items
+    .filter((entry) => entry.query.toLowerCase().includes(query.value.trim().toLowerCase()))
+    .slice(0, limits.suggestions),
 );
-const showEmptyHistoryState = computed(
-  () => query.value.trim().length > 0 && suggestions.value.length === 0 && history.value.length > 0,
-);
-
-function onInput() {
-  activeIndex.value = -1;
-  showHistory.value = true;
+function focus(selectAll = false) {
+  const input = container.value?.querySelector<HTMLInputElement>('input[role="combobox"]');
+  input?.focus();
+  if (selectAll) input?.select();
 }
-
-function onFocus() {
-  if (history.value.length > 0) {
-    showHistory.value = true;
-  }
+defineExpose({ focus });
+let engineRequest = 0;
+async function switchEngine(choice: unknown) {
+  if (!engines.includes(choice as Engine)) return;
+  const selected = choice as Engine;
+  const request = ++engineRequest;
+  engineOverride.value = selected;
+  void nextTick(() => focus());
+  if (
+    (await run(
+      () =>
+        store.edit('preferences', (prefs) => {
+          prefs.searchEngine = selected;
+        }),
+      t('ui.engineChanged', { name: t('ui.' + selected) }),
+      'engineTemporary',
+    )) &&
+    request === engineRequest
+  )
+    engineOverride.value = undefined;
 }
-
-function onBlur() {
-  // Delay so click on suggestion item fires first
-  setTimeout(() => {
-    showHistory.value = false;
-    activeIndex.value = -1;
-  }, 150);
+function clearQuery() {
+  query.value = '';
+  focus();
 }
-
-function onArrowDown() {
-  if (!showHistory.value) {
-    showHistory.value = true;
+function engineCommand(text: string, change: AutocompleteValueChangeDetails) {
+  if (feedback.editing || composing.value || change.composing || change.reason !== 'input-change')
+    return;
+  const selected = matchEnginePrefix(text);
+  if (!selected) return;
+  change.cancel();
+  clearQuery();
+  void switchEngine(selected);
+}
+let lastWheelChange = -Infinity;
+function cycleEngine(event: WheelEvent) {
+  if (feedback.editing || event.ctrlKey || event.metaKey || !event.deltaY) return;
+  event.preventDefault();
+  if (event.timeStamp - lastWheelChange < 220) return;
+  lastWheelChange = event.timeStamp;
+  const index = engines.indexOf(engine.value);
+  void switchEngine(engines[(index + Math.sign(event.deltaY) + engines.length) % engines.length]);
+}
+async function search(term: string, event?: Event) {
+  if (composing.value || busy.value || feedback.editing) return;
+  if (!term.trim()) {
+    query.value = '';
+    focus();
     return;
   }
-  if (suggestions.value.length === 0) return;
-  activeIndex.value = Math.min(activeIndex.value + 1, suggestions.value.length - 1);
-  query.value = suggestions.value[activeIndex.value].query;
+  busy.value = true;
+  let pendingTab: Window | null = null;
+  try {
+    const newTab =
+      (event instanceof KeyboardEvent || event instanceof MouseEvent) &&
+      (event.ctrlKey || event.metaKey);
+    // AI modified: reserve the tab during the gesture if the saved engine is still loading.
+    if (newTab) {
+      if (store.ready)
+        window.open(searchAddress(engine.value, term), '_blank', 'noopener,noreferrer');
+      else {
+        pendingTab = window.open('about:blank', '_blank');
+        if (pendingTab) pendingTab.opener = null;
+      }
+    }
+    if (!store.ready) await store.start();
+    const target = searchAddress(engine.value, term);
+    if (pendingTab && !pendingTab.closed) {
+      const destination = pendingTab.document.createElement('a');
+      destination.href = target;
+      destination.rel = 'noreferrer';
+      destination.click();
+      pendingTab = null;
+    }
+    await run(() => store.edit('history', (history) => rememberSearch(history, term)));
+    if (!newTab) window.location.assign(target);
+  } catch {
+    pendingTab?.close();
+    feedback.notify(t('ui.searchFailed'), { error: true });
+  } finally {
+    busy.value = false;
+  }
 }
-
-function onArrowUp() {
-  if (suggestions.value.length === 0) return;
-  if (activeIndex.value <= 0) {
-    activeIndex.value = -1;
-    // Restore original input — keep whatever was typed
+// AI modified: a selected suggestion updates Vue's model before the SDK's controlled value is reflected back.
+function submit(details: { event?: Event }) {
+  details.event?.preventDefault();
+  void search(query.value, details.event);
+}
+function keydown(event: KeyboardEvent) {
+  // AI modified: intercept the composition confirmation before the autocomplete can select or submit.
+  if (event.key === 'Enter' && (composing.value || event.isComposing || event.keyCode === 229)) {
+    event.stopPropagation();
     return;
   }
-  activeIndex.value = Math.max(activeIndex.value - 1, 0);
-  query.value = suggestions.value[activeIndex.value].query;
-}
-
-function onEscape() {
-  if (showHistory.value) {
-    showHistory.value = false;
-    activeIndex.value = -1;
-  } else {
-    query.value = "";
+  if (event.key === 'Escape' && !open.value) {
+    query.value = '';
+  }
+  // AI modified: Tab reaches native destinations while Down continues to select a history option.
+  if (
+    event.key === 'Tab' &&
+    !event.shiftKey &&
+    open.value &&
+    event.target instanceof HTMLInputElement
+  ) {
+    const listId = event.target.getAttribute('aria-controls');
+    const firstLink =
+      listId &&
+      document
+        .getElementById(listId)
+        ?.closest('.suggestions')
+        ?.querySelector<HTMLAnchorElement>('.quick-jumps a');
+    if (firstLink) {
+      event.preventDefault();
+      event.stopPropagation();
+      firstLink.focus();
+    }
+  }
+  if (event.key === 'Delete' && event.shiftKey && event.target instanceof HTMLInputElement) {
+    const activeId = event.target.getAttribute('aria-activedescendant');
+    const term = activeId && document.getElementById(activeId)?.textContent?.trim();
+    if (term && suggestions.value.some((entry) => entry.query === term)) {
+      event.preventDefault();
+      remove(term);
+    }
   }
 }
-
-function selectSuggestion(item: { query: string }) {
-  query.value = item.query;
-  showHistory.value = false;
-  activeIndex.value = -1;
-  nextTick(() => {
-    doSearch();
-  });
-}
-
-function deleteSuggestion(event: MouseEvent, q: string) {
-  event.stopPropagation();
-  removeHistory(q);
-  activeIndex.value = -1;
-}
-
-// --- Search ---
-function search() {
-  if (!query.value.trim()) return;
-  doSearch();
-}
-
-function doSearch() {
-  const q = query.value.trim();
-  if (!q) return;
-  addHistory(q);
-  showHistory.value = false;
-  const url = engines[props.engine].url + encodeURIComponent(q);
-  window.location.href = url;
-}
-
-function selectEngine(key: keyof typeof engines) {
-  emit("changeEngine", key);
-  showEngineMenu.value = false;
+function remove(term: string) {
+  void run(
+    () =>
+      store.edit('history', (history) => {
+        history.items = history.items.filter((entry) => entry.query !== term);
+      }),
+    t('ui.historyRemoved'),
+  );
+  focus();
 }
 </script>
-
 <template>
-  <div data-search-bar class="relative w-full max-w-[680px] px-4 sm:px-0">
-    <!-- Search box -->
-    <div
-      class="flex items-center rounded-full backdrop-blur-2xl overflow-hidden border transition-all duration-200 transition-colors duration-500 bg-white/[0.12] border-white/[0.14] dark:bg-white/[0.12] dark:border-white/[0.14] light:bg-[rgba(255,255,255,0.72)] light:border-[rgba(255,255,255,0.82)] light:[box-shadow:var(--light-shadow-float)] focus-within:border-white/30 focus-within:bg-white/[0.16] focus-within:shadow-[0_0_0_3px_rgba(120,160,255,0.12)] dark:focus-within:border-white/30 dark:focus-within:bg-white/[0.16] light:focus-within:border-[rgba(139,170,226,0.62)] light:focus-within:[box-shadow:var(--light-ring),0_22px_44px_rgba(117,144,187,0.22),inset_0_1px_0_rgba(255,255,255,0.82)]"
+  <section
+    ref="container"
+    class="search"
+    :aria-label="t('search.action')"
+    @keydown.capture="keydown"
+    @compositionstart="composing = true"
+    @compositionend="composing = false"
+  >
+    <Select :value="engine" :disabled="feedback.editing" @value-change="switchEngine">
+      <SelectTrigger class="engine" :aria-label="t('ui.engine')" @wheel="cycleEngine">
+        <span class="engine-logo" aria-hidden="true"><component :is="icons[engine]" /></span
+        ><ChevronDown class="chevron" aria-hidden="true" />
+      </SelectTrigger>
+      <SelectContent class="popup">
+        <SelectItem
+          v-for="provider in engines"
+          :key="provider"
+          :value="provider"
+          class="engine-choice"
+        >
+          <span class="engine-logo" aria-hidden="true"><component :is="icons[provider]" /></span>
+          {{ t('ui.' + provider) }}
+          <Check v-if="engine === provider" class="chosen" aria-hidden="true" />
+        </SelectItem>
+      </SelectContent>
+    </Select>
+    <Autocomplete
+      v-model="query"
+      v-model:open="open"
+      :disabled="feedback.editing"
+      submit-on-select
+      @value-change="engineCommand"
+      @submit="(_term, details) => submit(details)"
     >
-      <!-- Engine selector -->
-      <button
-        class="flex items-center justify-center w-12 h-12 bg-transparent border-none cursor-pointer flex-shrink-0 rounded-l-full transition-colors duration-150 hover:bg-white/8 dark:hover:bg-white/8 light:hover:bg-[rgba(109,141,196,0.08)]"
-        :title="engines[engine].name"
-        @click="showEngineMenu = !showEngineMenu"
-      >
-        <span v-if="engines[engine].icon" :class="[engines[engine].icon, 'w-[18px] h-[18px]']" />
-        <img
-          v-else
-          :src="engines[engine].favicon"
-          class="w-[18px] h-[18px] object-contain"
-          :alt="engines[engine].name"
-        />
-      </button>
-
-      <!-- Input -->
-      <input
-        ref="inputRef"
-        v-model="query"
-        class="flex-1 h-12 bg-transparent border-none outline-none text-[0.95rem] px-2 transition-colors duration-500 text-white placeholder:text-white/35 dark:text-white dark:placeholder:text-white/35 light:text-slate-800 light:placeholder:text-slate-400"
-        type="text"
-        :placeholder="t('search.placeholder')"
-        autofocus
-        autocomplete="off"
-        @input="onInput"
-        @focus="onFocus"
-        @blur="onBlur"
-        @keydown.enter.prevent="search"
-        @keydown.escape.prevent="onEscape"
-        @keydown.arrow-down.prevent="onArrowDown"
-        @keydown.arrow-up.prevent="onArrowUp"
+      <AutocompleteInput
+        :aria-label="t('search.action')"
+        :placeholder="t(feedback.editing ? 'ui.searchDisabled' : 'search.placeholder')"
+        @focus="open = true"
+        @pointerdown="requestedHistory = true"
       />
-
-      <!-- Search button -->
-      <button
-        class="flex items-center justify-center w-12 h-12 bg-transparent border-none cursor-pointer flex-shrink-0 rounded-r-full transition-all duration-150 transition-colors duration-500 text-white/45 hover:text-white hover:bg-white/8 dark:text-white/45 dark:hover:text-white dark:hover:bg-white/8 light:text-slate-400 light:hover:text-slate-800 light:hover:bg-[rgba(109,141,196,0.08)]"
-        :title="t('search.submit')"
-        @click="search"
+      <AutocompleteContent
+        v-if="requestedHistory || query || store.workspace.history.items.length"
+        class="popup suggestions"
+        :anchor="container"
+        :side-offset="7"
       >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-        >
-          <circle cx="11" cy="11" r="8" />
-          <path d="m21 21-4.35-4.35" />
-        </svg>
-      </button>
-    </div>
-
-    <!-- Search history dropdown -->
-    <Transition name="dropdown">
-      <div
-        v-if="shouldShowHistoryDropdown"
-        class="absolute top-[calc(100%+8px)] left-4 right-4 sm:left-0 sm:right-0 rounded-xl backdrop-blur-xl border p-1.5 z-[100] shadow-[0_8px_32px_rgba(0,0,0,0.4)] transition-colors duration-500 bg-slate-900/95 border-white/12 dark:bg-slate-900/95 dark:border-white/12 light:bg-[rgba(248,251,255,0.84)] light:border-[rgba(255,255,255,0.78)] light:[box-shadow:0_20px_46px_rgba(116,138,176,0.2),inset_0_1px_0_rgba(255,255,255,0.84)]"
-      >
-        <div
-          class="px-3 py-2 text-[0.72rem] font-semibold uppercase tracking-[0.08em] transition-colors duration-500 text-white/35 dark:text-white/35 light:text-slate-400"
-        >
-          {{ t("search.history") }}
-        </div>
-        <div
-          v-for="(item, index) in suggestions"
-          :key="item.query"
-          class="group flex items-center gap-2.5 w-full px-3 py-2 rounded-lg cursor-pointer transition-all duration-100"
-          :class="
-            index === activeIndex
-              ? 'bg-white/10 dark:bg-white/10 light:bg-[rgba(109,141,196,0.12)]'
-              : 'hover:bg-white/6 dark:hover:bg-white/6 light:hover:bg-[rgba(109,141,196,0.08)]'
-          "
-          @mousedown.prevent="selectSuggestion(item)"
-        >
-          <!-- Clock icon -->
-          <svg
-            class="w-[15px] h-[15px] flex-shrink-0 text-white/30 dark:text-white/30 light:text-slate-400"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
-
-          <!-- Query text -->
-          <span
-            class="flex-1 text-[0.9rem] truncate transition-colors duration-500 text-white/80 dark:text-white/80 light:text-slate-700"
-          >
-            {{ item.query }}
-          </span>
-
-          <!-- Delete button -->
-          <button
-            class="flex-shrink-0 opacity-0 group-hover:opacity-100 flex items-center justify-center w-5 h-5 rounded-full transition-all duration-100 text-white/40 hover:text-white/80 hover:bg-white/10 dark:text-white/40 dark:hover:text-white/80 dark:hover:bg-white/10 light:text-slate-400 light:hover:text-slate-600 light:hover:bg-[rgba(109,141,196,0.12)]"
-            :title="t('common.cancel')"
-            @mousedown.prevent="deleteSuggestion($event, item.query)"
-          >
-            <svg
-              width="10"
-              height="10"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.5"
+        <SearchDestinations
+          :query="query"
+          :has-suggestions="!!suggestions.length"
+          @return-focus="focus()"
+        />
+        <div class="suggestion-grid">
+          <AutocompleteList>
+            <AutocompleteItem v-for="entry in suggestions" :key="entry.query" :value="entry.query">
+              <History class="history-icon" aria-hidden="true" /><AutocompleteItemText>{{
+                entry.query
+              }}</AutocompleteItemText>
+            </AutocompleteItem>
+          </AutocompleteList>
+          <!-- AI modified: deletion controls sit outside the listbox so its children are selectable options. -->
+          <div class="remove-column">
+            <button
+              v-for="entry in suggestions"
+              :key="entry.query"
+              type="button"
+              :aria-label="t('ui.remove') + ' ' + entry.query"
+              @mousedown.prevent
+              @click.stop="remove(entry.query)"
             >
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </button>
+              <X aria-hidden="true" />
+            </button>
+          </div>
         </div>
-
-        <div
-          v-if="showEmptyHistoryState"
-          class="px-3 py-3 text-[0.875rem] transition-colors duration-500 text-white/45 dark:text-white/45 light:text-slate-500"
-        >
-          {{ t("search.noMatches") }}
-        </div>
-      </div>
-    </Transition>
-
-    <!-- Engine dropdown -->
-    <Transition name="dropdown">
-      <div
-        v-if="showEngineMenu"
-        class="absolute top-[calc(100%+8px)] left-0 right-0 sm:left-0 sm:right-auto rounded-xl backdrop-blur-xl border p-1.5 min-w-40 z-[100] shadow-[0_8px_32px_rgba(0,0,0,0.4)] transition-colors duration-500 bg-slate-900/95 border-white/12 dark:bg-slate-900/95 dark:border-white/12 light:bg-[rgba(248,251,255,0.84)] light:border-[rgba(255,255,255,0.78)] light:[box-shadow:0_20px_46px_rgba(116,138,176,0.2),inset_0_1px_0_rgba(255,255,255,0.84)]"
-      >
-        <button
-          v-for="(eng, key) in engines"
-          :key="key"
-          class="flex items-center gap-2.5 w-full px-3 py-2 bg-transparent border-none rounded-lg cursor-pointer text-[0.9rem] transition-all duration-150 transition-colors duration-500 text-left text-white/70 hover:bg-white/8 hover:text-white dark:text-white/70 dark:hover:bg-white/8 dark:hover:text-white light:text-slate-600 light:hover:bg-[rgba(109,141,196,0.1)] light:hover:text-slate-900"
-          :class="
-            key === engine
-              ? 'text-accent bg-accent/10 dark:text-accent dark:bg-accent/10 light:text-accent-light light:bg-[rgba(74,122,255,0.12)]'
-              : ''
-          "
-          @click="selectEngine(key as keyof typeof engines)"
-        >
-          <span v-if="eng.icon" :class="[eng.icon, 'w-[18px] h-[18px] flex-shrink-0']" />
-          <img
-            v-else
-            :src="eng.favicon"
-            class="w-[18px] h-[18px] object-contain flex-shrink-0"
-            :alt="eng.name"
-          />
-          <span>{{ eng.name }}</span>
-        </button>
-      </div>
-    </Transition>
-
-    <!-- Click outside to close engine menu -->
-    <div v-if="showEngineMenu" class="fixed inset-0 z-[99]" @click="showEngineMenu = false" />
-  </div>
+      </AutocompleteContent>
+    </Autocomplete>
+    <button
+      v-if="query && !feedback.editing"
+      type="button"
+      class="icon-btn clear-btn"
+      :aria-label="t('ui.clearInput')"
+      @mousedown.prevent
+      @click="clearQuery"
+    >
+      <X aria-hidden="true" />
+    </button>
+    <button
+      class="icon-btn submit"
+      :class="{ filled: query.trim() }"
+      :aria-label="t('search.action')"
+      :disabled="feedback.editing"
+      @click="search(query, $event)"
+    >
+      <Glass />
+    </button>
+  </section>
 </template>
-
 <style scoped>
-/* Vue Transition — cannot be done with Tailwind */
-.dropdown-enter-active,
-.dropdown-leave-active {
+.search {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: min(100%, 38rem);
+  min-height: 3.4rem;
+  padding: 0.35rem 0.45rem 0.35rem 0.5rem;
+  border-radius: 99px;
+  background: var(--gtab-surface);
+  border: 1px solid var(--gtab-border-strong);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: var(--gtab-shadow-float);
   transition:
-    opacity 0.15s ease,
-    transform 0.15s ease;
+    border-color 0.24s var(--gtab-ease),
+    box-shadow 0.24s var(--gtab-ease),
+    background-color 0.24s var(--gtab-ease);
 }
-
-.dropdown-enter-from,
-.dropdown-leave-to {
-  opacity: 0;
-  transform: translateY(-6px);
+.search:focus-within {
+  border-color: var(--gtab-accent);
+  box-shadow:
+    var(--gtab-shadow-float),
+    0 0 0 3px var(--gtab-accent-soft);
+}
+.search input {
+  border: 0;
+  background: transparent;
+  min-width: 0;
+  flex: 1;
+  width: 100%;
+  font-size: 0.95rem;
+  outline: 0;
+}
+.search input::placeholder {
+  color: var(--gtab-text-muted);
+}
+.engine,
+.engine-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.engine {
+  padding: 0.55rem 0.62rem;
+  border-radius: 99px;
+  background: var(--gtab-surface-muted);
+}
+.engine-logo {
+  display: inline-grid;
+  place-items: center;
+  width: 1.13rem;
+  height: 1.13rem;
+}
+.engine-logo svg {
+  width: inherit;
+  height: inherit;
+}
+.engine .chevron {
+  width: 0.8rem;
+  height: 0.8rem;
+  color: var(--gtab-text-muted);
+  transition: transform 0.2s var(--gtab-ease);
+}
+/* AI modified: mirror the select's expanded state for pointer and keyboard users. */
+.engine:is([aria-expanded='true'], [data-state='open']) .chevron {
+  transform: rotate(180deg);
+}
+.engine-choice {
+  display: flex;
+  min-width: 9rem;
+  font-size: 0.87rem;
+}
+.engine-choice .engine-logo,
+.engine-choice .chosen {
+  width: 1rem;
+  height: 1rem;
+}
+.engine-choice[aria-selected='true'] {
+  color: var(--gtab-accent);
+  background: var(--gtab-accent-soft);
+}
+.chosen {
+  margin-left: auto;
+}
+.submit {
+  width: 2.48rem;
+  height: 2.48rem;
+  background: var(--gtab-accent-soft);
+  color: var(--gtab-accent);
+  transition:
+    background-color 0.22s var(--gtab-ease),
+    color 0.22s var(--gtab-ease),
+    transform 0.14s var(--gtab-ease);
+}
+.submit.filled {
+  background: var(--gtab-accent-strong);
+  color: white;
+}
+.submit svg {
+  width: 1.13rem;
+  height: 1.13rem;
+}
+.suggestions {
+  width: min(var(--anchor-width, 38rem), calc(100vw - 2rem));
+  font-size: 0.87rem;
+}
+.clear-btn {
+  flex: none;
+  animation: clear-in 0.14s var(--gtab-ease);
+}
+@keyframes clear-in {
+  from {
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+.suggestion-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.remove-column {
+  display: grid;
+}
+.suggestion-grid [role='option'],
+.remove-column button {
+  display: flex;
+  align-items: center;
+  height: 2.45rem;
+  gap: 0.55rem;
+}
+.history-icon,
+.remove-column svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  color: var(--gtab-text-muted);
+}
+.remove-column button {
+  padding: 0 0.65rem;
+  border-radius: 9px;
+  opacity: 0.42;
+  transition:
+    opacity 0.16s,
+    background-color 0.16s;
+}
+.suggestion-grid:hover .remove-column button,
+.remove-column button:focus-visible {
+  opacity: 1;
+}
+.remove-column button:hover {
+  background: var(--gtab-danger-soft);
+}
+.suggestion-grid [data-slot='autocomplete-item-text'] {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.suggestions :deep(mark) {
+  background: var(--gtab-accent-soft);
+  color: var(--gtab-accent);
+  border-radius: 4px;
+  padding: 0 2px;
 }
 </style>

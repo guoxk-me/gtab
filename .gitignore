@@ -7,10 +7,21 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies & Build outputs
 node_modules
 dist
 dist-ssr
+dist-web
+.output
+.wxt
 *.local
+
+# Testing
+coverage
+playwright-report
+test-results
+blob-report
+playwright/.cache
 
 # Editor directories and files
 .vscode/*

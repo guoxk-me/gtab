@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-web
+.output
+.wxt
+coverage
+playwright-report
+test-results
+pnpm-lock.yaml
+PRODUCT.md
+FUNCTIONAL_SPEC.md
+UI_DESIGN_BRIEF.md

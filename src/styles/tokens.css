@@ -1,0 +1,69 @@
+@layer tokens {
+  :root {
+    --gtab-font-sans:
+      'Inter Tight', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+      'Microsoft YaHei', sans-serif;
+    --gtab-blur-md: 18px;
+    --gtab-blur-lg: 26px;
+    --gtab-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --gtab-ring: 0 0 0 3px rgba(139, 92, 246, 0.28);
+    /* AI modified: keep both skies available while the first-paint surface follows the active theme. */
+    --gtab-sky-day:
+      radial-gradient(ellipse at 82% 14%, #c4b5fd66, transparent 54%),
+      radial-gradient(ellipse at 12% 75%, #a5b4fc60, transparent 62%),
+      linear-gradient(160deg, #f3f0fc, #eae8fb 48%, #e4ecfa);
+    --gtab-sky-night:
+      radial-gradient(ellipse at 50% 100%, #7c58d648, transparent 57%),
+      radial-gradient(ellipse at 22% 18%, #8b72f22e, transparent 52%),
+      linear-gradient(180deg, #1b1838, #12122b 48%, #090b1a);
+    --gtab-sky: var(--gtab-sky-day);
+    --gtab-bg: #eeebfa;
+    --gtab-surface: rgba(255, 255, 255, 0.68);
+    --gtab-surface-elevated: rgba(252, 251, 255, 0.92);
+    --gtab-surface-muted: rgba(124, 58, 237, 0.08);
+    --gtab-border: rgba(109, 88, 178, 0.16);
+    --gtab-border-strong: rgba(109, 88, 178, 0.28);
+    --gtab-border-specular: rgba(255, 255, 255, 0.84);
+    --gtab-text: #1e1b33;
+    --gtab-text-muted: #575078;
+    --gtab-accent: #6d28d9;
+    --gtab-accent-strong: #7c3aed;
+    --gtab-accent-soft: rgba(124, 58, 237, 0.12);
+    --gtab-accent-text: #ffffff;
+    --gtab-focus-ring: #7c3aed;
+    --gtab-danger: #be123c;
+    --gtab-danger-soft: rgba(225, 29, 72, 0.1);
+    --gtab-success: #0d9488;
+    --gtab-shadow-soft:
+      0 10px 28px rgba(102, 86, 166, 0.12), inset 0 1px 0 var(--gtab-border-specular);
+    --gtab-shadow-float:
+      0 18px 44px rgba(96, 80, 160, 0.17), inset 0 1px 0 var(--gtab-border-specular);
+    --gtab-shadow-panel:
+      0 24px 64px rgba(88, 72, 152, 0.22), inset 0 1px 0 var(--gtab-border-specular);
+  }
+  :root[data-theme='dark'] {
+    --gtab-sky: var(--gtab-sky-night);
+    --gtab-bg: #0b0c1d;
+    --gtab-surface: rgba(22, 20, 46, 0.72);
+    --gtab-surface-elevated: rgba(20, 19, 42, 0.92);
+    --gtab-surface-muted: rgba(167, 139, 250, 0.13);
+    --gtab-border: rgba(216, 204, 255, 0.13);
+    --gtab-border-strong: rgba(216, 204, 255, 0.24);
+    --gtab-border-specular: rgba(255, 255, 255, 0.11);
+    --gtab-text: #f5f3ff;
+    --gtab-text-muted: #b8b2d4;
+    --gtab-accent: #a78bfa;
+    --gtab-accent-strong: #8b5cf6;
+    --gtab-accent-soft: rgba(167, 139, 250, 0.16);
+    --gtab-accent-text: #ffffff;
+    --gtab-focus-ring: #c4b5fd;
+    --gtab-danger: #fda4af;
+    --gtab-danger-soft: rgba(244, 63, 94, 0.16);
+    --gtab-success: #5eead4;
+    --gtab-shadow-soft: 0 10px 30px rgba(4, 3, 16, 0.36), inset 0 1px 0 var(--gtab-border-specular);
+    --gtab-shadow-float:
+      0 18px 48px rgba(4, 3, 16, 0.48), inset 0 1px 0 var(--gtab-border-specular);
+    --gtab-shadow-panel:
+      0 28px 72px rgba(3, 2, 14, 0.62), inset 0 1px 0 var(--gtab-border-specular);
+  }
+}

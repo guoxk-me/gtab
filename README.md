@@ -1,89 +1,57 @@
 # gtab
 
-[简体中文](./README.zh-CN.md)
+`gtab` is a quiet, fast, local-first new tab page built with **WXT**, **Vue 3**, **TypeScript**, and **UI SDK**.
 
-`gtab` is a personal new tab page built with Vue 3, TypeScript, and Vite+.
+It runs from one shared codebase across:
 
-It replaces the browser new tab page with a local-first dashboard focused on three things:
-
-- Search
-- Quick links
-- A clean animated background
-
-## Features
-
-- Meteor shower canvas background with star field
-- Search bar with multiple search engines
-- Quick links with local persistence
-- Built-in clock widget
-- Settings panel stored in `localStorage`
-- Chrome extension new tab override via Manifest V3
+- **Chrome / Edge** (Manifest V3 extension)
+- **Firefox** (Manifest V3 extension)
+- **Web** (standalone static app)
 
 ## Tech Stack
 
-- Vue 3
-- TypeScript
-- Vite+
-- Chrome Extension Manifest V3
-
-## Project Structure
-
-```text
-.
-├── public/manifest.json
-├── src/App.vue
-├── src/canvas/MeteorShower.ts
-├── src/components/
-├── src/composables/useStorage.ts
-└── vite.config.ts
-```
+- **Extension & Build**: WXT (`@wxt-dev/module-vue`, `@wxt-dev/auto-icons`), Vite (web target), pnpm
+- **UI & Motion**: Vue 3, `@ui-sdk/vue`, native CSS + CSS custom properties (`modern-normalize`), `unplugin-icons` (`lucide` + `logos`), `@atlaskit/pragmatic-drag-and-drop` + `hitbox`, `motion-v`
+- **State, Data & i18n**: Pinia, Valibot, `vue-i18n`, `@vueuse/core`, Web Locks API
+- **Quality & Testing**: TypeScript (`vue-tsc`), ESLint, Prettier, Lefthook, Vitest (`happy-dom`, `@vue/test-utils`), Playwright + `@axe-core/playwright`, `size-limit`
 
 ## Development
 
-Install dependencies:
-
 ```bash
-vp install
+pnpm install
 ```
 
-Start the dev server:
+Run dev servers:
 
 ```bash
-vp dev
+pnpm dev          # Chrome extension
+pnpm dev:firefox  # Firefox extension
+pnpm dev:web      # Standalone web app
 ```
 
-Build the extension:
+Build all targets:
 
 ```bash
-vp build
+pnpm build:all    # Chrome (.output/chrome-mv3), Firefox (.output/firefox-mv3), Web (dist-web)
 ```
 
-Run checks:
+Package extension archives:
 
 ```bash
-vp check
+pnpm zip          # Chrome zip
+pnpm zip:firefox  # Firefox zip
 ```
 
-## Load In Chrome
+## Checks & Tests
 
-1. Run `vp build`.
-2. Open `chrome://extensions/`.
-3. Enable Developer Mode.
-4. Click `Load unpacked`.
-5. Select the `dist/` directory.
+```bash
+pnpm check        # lint + format:check + vue-tsc + vitest
+pnpm size         # verify first-paint bundle size (run after build:all)
+pnpm test:e2e     # Playwright + axe-core smoke tests
+```
 
-## Data Storage
+## Project Specs
 
-Settings are stored locally in browser storage through `localStorage` using the key `gtab_settings`.
-
-There is no backend, sync, or account system.
-
-## Notes
-
-- This project is designed for personal use.
-- The extension currently does not include packaged icon assets.
-- `public/manifest.json` is copied to `dist/` during build.
-
-## License
-
-Private / personal project.
+- [PRODUCT.md](./PRODUCT.md)
+- [FUNCTIONAL_SPEC.md](./FUNCTIONAL_SPEC.md)
+- [UI_DESIGN_BRIEF.md](./UI_DESIGN_BRIEF.md)

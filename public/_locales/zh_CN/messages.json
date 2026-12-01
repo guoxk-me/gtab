@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "gtab",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "一个安静、顺手的本地优先浏览器新标签页。",
+    "description": "Extension description"
+  }
+}

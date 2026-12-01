@@ -1,27 +1,29 @@
 # Repo Notes
 
-- This is a single-package Vue 3 app. `pnpm-workspace.yaml` is only used for Vite+/catalog overrides; there are no workspace packages.
-- Runtime entry flow is `index.html` -> `src/main.ts` -> `src/App.vue`.
-- Main persisted state lives in `src/composables/useStorage.ts` and is stored in `localStorage` under `gtab_settings`.
-- UI is mostly in `src/components/*`; the animated background is `src/canvas/MeteorShower.ts`.
+- Single-package Vue 3 + TypeScript project targeting **Chrome/Edge extension**, **Firefox extension**, and **standalone Web** from one shared `src/` codebase.
+- Extension builds are managed by **WXT** (`wxt.config.ts`, `srcDir: 'src'`, entrypoint `src/entrypoints/newtab/`).
+- Web builds are managed by **Vite** (`vite.web.config.ts`, entrypoint `index.html` -> `src/web-main.ts`, output `dist-web/`).
+- Shared Vite plugins (`unplugin-icons`, `@intlify/unplugin-vue-i18n`, `__APP_VERSION__` define, `@` alias) live in `vite.shared.ts`.
+- Platform differences are isolated behind `src/platform/` (`extension.ts` uses `wxt/utils/storage` + `wxt/browser`; `web.ts` uses `localStorage` + `storage` events; both use Web Locks API via `src/platform/locks.ts`).
+- `public/theme-init.js` is an external synchronous bootstrap script (MV3 CSP-safe) that applies theme/language/reduced-motion attributes before first paint using `gtab:boot:*` mirrors in `localStorage`.
+- UI interaction primitives come from `@ui-sdk/vue` + `@ui-sdk/core` (exact-pinned while in beta).
 
 # Commands
 
-- Install deps with `vp install`.
-- Start dev server with `vp dev`.
-- Run formatting, lint, and type-aware checks with `vp check`.
-- Auto-fix formatting/lint issues with `vp check --fix`.
-- Build the production bundle with `vp build`.
+- Install dependencies & prepare WXT types + git hooks: `pnpm install`
+- Dev (Chrome extension): `pnpm dev`
+- Dev (Firefox extension): `pnpm dev:firefox`
+- Dev (Web): `pnpm dev:web`
+- Build Chrome / Firefox / Web: `pnpm build`, `pnpm build:firefox`, `pnpm build:web`, or `pnpm build:all`
+- Package store zips: `pnpm zip`, `pnpm zip:firefox`
+- Full verification: `pnpm check` (runs `lint`, `format:check`, `typecheck`, `test`)
+- E2E & accessibility smoke tests: `pnpm test:e2e`
+- First-paint bundle size check (after building): `pnpm size`
 
-# Validation Gotchas
+# Platform & Validation Gotchas
 
-- `vite.config.ts` is the main source of tool config. There is no separate ESLint/Prettier/Vitest config in this repo.
-- Pre-commit runs `.vite-hooks/pre-commit` -> `vp staged`.
-- `vp staged` uses the `staged` block in `vite.config.ts`, which currently runs `vp check --fix` for every staged file. Expect commits to rewrite staged files.
-- `vp test run` exits with code 1 when no tests exist; this repo currently has no `*.test.*` or `*.spec.*` files.
-- `package.json` `build` runs `tsc && vp build`. As checked in the current repo state, `tsc` fails because Vue SFC imports do not have a `.vue` module declaration, while `vp build` itself succeeds.
-
-# Editing Notes
-
-- Do not hand-edit `dist/`; it is build output and ignored.
-- If you change settings shape or defaults, update both `Settings`/`defaults` in `src/composables/useStorage.ts` and the settings UI in `src/components/SettingsPanel.vue`.
+- **Firefox optional permissions**: `browser.permissions.request({ permissions: ['bookmarks'] })` MUST be called synchronously inside a user click handler before any `await`, otherwise Firefox rejects the request.
+- **No legacy migration**: Starting fresh from v1.0 schema; do not add migration code for pre-rewrite `gtab_settings` unless explicitly requested.
+- **Git hooks**: Pre-commit uses `lefthook.yml` to run ESLint (`--fix`) and Prettier (`--write`) on staged files.
+- **Generated outputs**: Never hand-edit `.wxt/`, `.output/`, or `dist-web/`.
+- **Product specs**: Keep UI behavior, error states, and copy aligned with `PRODUCT.md`, `FUNCTIONAL_SPEC.md`, and `UI_DESIGN_BRIEF.md`.
